@@ -21,7 +21,7 @@ enum DetectBodyStartArgParsingSuite {
         [
             TestDesc(suite: "DetectBodyStartArgParsing", name: "loopKeepsCompensationAdvance") {
                 let url = DesignGuardSuite.repoRoot.appendingPathComponent(
-                    "Sources/literaturesearch-cli/LiteratureSearchCLI.swift")
+                    "Sources/literaturesearch-cli/CLI+Indexing.swift")
                 let text = try expectNotNil(try? String(contentsOf: url, encoding: .utf8))
                 guard let start = text.range(of: "static func detectBodyStartCommand"),
                       let end = text.range(of: "\n    static func ",

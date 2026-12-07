@@ -85,7 +85,7 @@ def main() -> int:
     total = 0
 
     scanned = [p for p in sorted(APP.glob("*.swift"))
-               if p.name not in EXCLUDED_FILES]
+               if p.name not in EXCLUDED_FILES and not p.name.startswith("AppState+")]
     for path in scanned:
         name = path.name
         lines = path.read_text(encoding="utf-8").splitlines()

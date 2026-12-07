@@ -5,182 +5,6 @@ import PDFKit
 
 public final class RefreshEngine: @unchecked Sendable {
 
-    // MARK: - 类型
-
-    public enum Phase: String, Equatable, Sendable {
-        case idle
-        case backingUp
-        case running
-        case paused
-        case stopped
-        case completed
-        case completedWithResidue
-    }
-
-    public enum BatchKind: String, Sendable {
-        case ledger
-        case syncRepair = "sync-repair"
-    }
-
-    /// 计划内单书（终账行 ↔ 库内书行的配对结果）。
-    public struct PlanBook: Equatable, Sendable {
-        public let bookID: String
-        public let src: String
-        public let shaExpect: String?
-        public let declaredPages: Int?
-        public let fileName: String
-        public let title: String?
-
-        /// 展示名（标题缺省回文件名——与书目列表同基准）。
-        public var displayName: String { title ?? fileName }
-
-        public init(bookID: String, src: String, shaExpect: String?,
-                    declaredPages: Int?, fileName: String, title: String?) {
-            self.bookID = bookID
-            self.src = src
-            self.shaExpect = shaExpect
-            self.declaredPages = declaredPages
-            self.fileName = fileName
-            self.title = title
-        }
-    }
-
-    public struct BatchPlan: Equatable, Sendable {
-        public let ledgerPath: String
-        public let books: [PlanBook]
-        /// 终账有行、库里无对应书行的 src（只展示，不进刷新清单）。
-        public let unresolvedSources: [String]
-
-        public var pagesTotal: Int { books.reduce(0) { $0 + ($1.declaredPages ?? 0) } }
-
-        public init(ledgerPath: String, books: [PlanBook], unresolvedSources: [String]) {
-            self.ledgerPath = ledgerPath
-            self.books = books
-            self.unresolvedSources = unresolvedSources
-        }
-    }
-
-    /// 失败书行（错误清单，可从面板复制或导出）。
-    public struct BookFailure: Equatable, Sendable {
-        public let bookID: String
-        public let fileName: String
-        public let message: String
-    }
-
-    // MARK: 同步对账（同步只读检查）
-
-    /// 单书对账结果。issue=nil 即一致；差异＝issue 非 nil。
-    public struct SyncAuditRow: Equatable, Sendable {
-        public enum Issue: String, Equatable, Sendable {
-            /// 盘上 sha256 ≠ 库内 fingerprint——窗口期红条书（可修复）。
-            case mismatch
-            /// 盘上文件缺失（不可由重索引修复，如实列）。
-            case missingFile
-            /// 文件不可读/哈希失败（如实列）。
-            case readError
-        }
-
-        public let bookID: String
-        public let fileName: String
-        public let title: String?
-        public let realPath: String
-        public let dbFingerprint: String
-        public let diskFingerprint: String?
-        public let pageCount: Int
-        public let issue: Issue?
-
-        public var isDifference: Bool { issue != nil }
-        /// 指纹前 8 位（差异清单展示基准）。
-        public var dbSha8: String { String(dbFingerprint.prefix(8)) }
-        public var diskSha8: String? { diskFingerprint.map { String($0.prefix(8)) } }
-    }
-
-    public struct SyncAuditResult: Equatable, Sendable {
-        public let audited: Int
-        public let rows: [SyncAuditRow]
-        public var matched: Int { rows.filter { !$0.isDifference }.count }
-        public var differences: [SyncAuditRow] { rows.filter(\.isDifference) }
-        /// 可修复＝指纹失配书（missingFile/readError 不在修复范围）。
-        public var repairable: [SyncAuditRow] { rows.filter { $0.issue == .mismatch } }
-        public var missingFiles: [SyncAuditRow] { rows.filter { $0.issue == .missingFile } }
-    }
-
-    // MARK: 收尾三向对账
-
-    public struct FinalCheckRow: Equatable, Sendable {
-        public let bookID: String
-        public let fileName: String
-        public let ledgerSha8: String?
-        public let dbSha8: String?
-        public let diskSha8: String?
-        public let pagesLedger: Int?
-        public let pagesDB: Int?
-        public let pagesDisk: Int?
-        public let ok: Bool
-        public let reasons: [String]
-    }
-
-    public struct FinalCheckResult: Equatable, Sendable {
-        public let rows: [FinalCheckRow]
-        /// 批间抽验失败残留（非空则整批不判 PASS）。
-        public let probeFailures: [String]
-        public var pass: Bool { rows.allSatisfy(\.ok) && probeFailures.isEmpty }
-        public var booksOk: Int { rows.filter(\.ok).count }
-        public var booksFailed: Int { rows.count - booksOk }
-        /// 盘上 sha ≠ 库内 fingerprint 的行数（窗口期残留量）。
-        public var shaMismatch: Int { rows.filter { $0.dbSha8 != $0.diskSha8 }.count }
-
-        public init(rows: [FinalCheckRow], probeFailures: [String] = []) {
-            self.rows = rows
-            self.probeFailures = probeFailures
-        }
-    }
-
-    public struct ResumableBatch: Equatable, Sendable {
-        public let batchID: String
-        public let kind: BatchKind
-        public let plan: BatchPlan
-        public let completedBookIDs: Set<String>
-        public let failures: [BookFailure]
-        public let succeededBookIDs: Set<String>
-        /// 已终态书按 journal 落盘序（抽验样本取最近结算书）。
-        public let settledOrder: [String]
-        /// 上次运行的批间抽验失败原文，用于跨启动保留；续跑后重新通过
-        /// 重新通过抽验，残留持续拖住收尾 PASS）。
-        public let probeFailures: [String]
-        public let pendingCount: Int
-    }
-
-    /// 进度快照（批/书/页三层计数＋ETA—— 基准）。
-    public struct Progress: Equatable, Sendable {
-        public var phase: Phase = .idle
-        public var batchID: String?
-        public var batchKind: String?
-        public var booksTotal: Int = 0
-        public var booksDone: Int = 0
-        public var booksFailed: Int = 0
-        public var currentBookName: String?
-        public var currentBookIndex: Int = 0
-        // 页级进度（当前书）。
-        public var currentBookPages: Int?
-        public var currentBookPagesDone: Int?
-        public var pagesSettled: Int = 0
-        public var pagesPlanTotal: Int = 0
-        public var ratePagesPerSecond: Double?
-        public var etaSeconds: Int?
-        public var elapsedActiveSeconds: Double = 0
-        public var failed: [BookFailure] = []
-        public var succeededBookIDs: Set<String> = []
-        public var journalLines: Int = 0
-        public var finalCheck: FinalCheckResult?
-        /// 收尾顺带建页统计覆盖索引的结果（did/已建/已跳过/已失败）。
-        public var pageStatsIndex: IndexStore.PageStatsIndexResult?
-        /// 引擎级错误（备份失败/写 journal 失败等；batch 不开跑的直接原因）。
-        public var lastError: String?
-
-        public init() {}
-    }
-
     // MARK: - 注入
 
     public let dbURL: URL
@@ -205,27 +29,27 @@ public final class RefreshEngine: @unchecked Sendable {
 
     // MARK: - 状态（锁保护）
 
-    private let lock = NSLock()
-    private func withStateLock<T>(_ body: () throws -> T) rethrows -> T {
+    let lock = NSLock()
+    func withStateLock<T>(_ body: () throws -> T) rethrows -> T {
         lock.lock()
         defer { lock.unlock() }
         return try body()
     }
     private var phase: Phase = .idle
-    private var pauseRequested = false
+    var pauseRequested = false
     private var stopRequested = false
     private var currentPlan: BatchPlan?
     private var currentBatchID: String?
     private var currentKind: BatchKind = .ledger
     private var completedBookIDs: Set<String> = []
-    private var failures: [BookFailure] = []
+    var failures: [BookFailure] = []
     private var journalLineCount = 0
-    private var progress = Progress()
+    var progress = Progress()
     private var lastError: String?
     private var throughputWindow: [(pages: Int, seconds: Double)] = []
     private var activeAccum: TimeInterval = 0
     private var activeSince: Date?
-    private var settledOrder: [String] = []
+    var settledOrder: [String] = []
     private var booksSinceProbe = 0
 
     // MARK: - 初始化
@@ -281,44 +105,6 @@ public final class RefreshEngine: @unchecked Sendable {
         }
         return BatchPlan(ledgerPath: ledgerURL.path, books: books, unresolvedSources: unresolved)
     }
-
-    // MARK: 同步对账（只读半步，句柄层零写）
-
-    /// 全库只读对账：逐书比盘上 sha256 与库内 fingerprint（＋sha8 展示与
-    /// OCR 配对无关的如实基准：missingFile/readError 如实列）。全程
-    /// SQLITE_OPEN_READONLY——不开 IndexStore、句柄层拿不到写权限。
-    public func auditLibrary(onProgress: (@Sendable (Int, Int) -> Void)? = nil) throws -> SyncAuditResult {
-        let db = try SQLiteDatabase(path: dbURL.path, flags: SQLiteDatabase.readOnlyFlags)
-        let stmt = try db.prepare(
-            "SELECT id, real_path, file_name, title, fingerprint, page_count FROM books ORDER BY file_name;")
-        var rows: [SyncAuditRow] = []
-        while try stmt.step() {
-            let id = stmt.text(0)
-            let realPath = stmt.text(1)
-            let fileName = stmt.text(2)
-            let title = stmt.textOrNull(3)
-            let fingerprint = stmt.text(4)
-            let pageCount = Int(stmt.int(5))
-            var issue: SyncAuditRow.Issue?
-            var diskFP: String?
-            let url = URL(fileURLWithPath: realPath)
-            if !FileManager.default.fileExists(atPath: url.path) {
-                issue = .missingFile
-            } else if let sha = try? Fingerprint.sha256Hex(ofFileAt: url) {
-                diskFP = sha
-                if sha != fingerprint { issue = .mismatch }
-            } else {
-                issue = .readError
-            }
-            rows.append(SyncAuditRow(bookID: id, fileName: fileName, title: title,
-                                     realPath: realPath, dbFingerprint: fingerprint,
-                                     diskFingerprint: diskFP, pageCount: pageCount,
-                                     issue: issue))
-            onProgress?(rows.count, -1)
-        }
-        return SyncAuditResult(audited: rows.count, rows: rows)
-    }
-
 
     @discardableResult
     public func start(plan: BatchPlan, kind: BatchKind = .ledger) async -> Bool {
@@ -900,184 +686,6 @@ public final class RefreshEngine: @unchecked Sendable {
         publishLocked()
     }
 
-    /// 批间只读抽验（借 IndexReplicaManager「校验过了才继续」纪律）：
-    private func runAuditProbe(store: IndexStore, plan: BatchPlan, writer: RefreshJournal.Writer) throws {
-        lock.lock()
-        let sampleIDs = Array(settledOrder.suffix(auditProbeSampleSize))
-        lock.unlock()
-        let byID = Dictionary(uniqueKeysWithValues: plan.books.map { ($0.bookID, $0) })
-        var errors: [String] = []
-
-        for id in sampleIDs {
-            let display = byID[id]?.displayName ?? id
-            do {
-                guard let row = try store.book(byID: id) else {
-                    errors.append("抽验不过：\(display)——库内无书行")
-                    continue
-                }
-                let url = URL(fileURLWithPath: row.realPath)
-                guard FileManager.default.fileExists(atPath: url.path) else {
-                    errors.append("抽验不过：\(display)——盘上文件缺失")
-                    continue
-                }
-                let sha = try Fingerprint.sha256Hex(ofFileAt: url)
-                if sha != row.fingerprint {
-                    errors.append("抽验不过：\(display)——指纹不一致（库 \(String(row.fingerprint.prefix(8))) ≠ 盘 \(String(sha.prefix(8)))）")
-                }
-                do {
-                    let countStmt = try store.db.prepare(
-                        "SELECT COUNT(*) FROM \(store.ftQual)pages WHERE book_id = ?;")
-                    try countStmt.bindText(1, id)
-                    var pageRows = 0
-                    if try countStmt.step() { pageRows = Int(countStmt.int(0)) }
-                    if pageRows != row.pageCount {
-                        errors.append("抽验不过：\(display)——页行数 \(pageRows) ≠ 声明 \(row.pageCount)")
-                    }
-                } catch {
-                    errors.append("抽验不过：\(display)——页行数查询失败：\(error)")
-                }
-            } catch {
-                errors.append("抽验不过：\(display)——\(error)")
-            }
-        }
-
-        // FTS 探针：样本首页取词真检索，返回须非空；取词/检索
-        // 抛错计入失败——仅「确认无文本」才明确跳过）。
-        var probeTerm: String?
-        do {
-            for id in sampleIDs {
-                let stmt = try store.db.prepare(
-                    "SELECT text_norm FROM \(store.ftQual)pages WHERE book_id = ? AND page_number = 1 LIMIT 1;")
-                try stmt.bindText(1, id)
-                if try stmt.step() {
-                    probeTerm = Self.firstSearchTerm(in: stmt.text(0))
-                    if probeTerm != nil { break }
-                }
-            }
-        } catch {
-            errors.append("抽验不过：FTS 探针取词失败：\(error)")
-        }
-        if let term = probeTerm {
-            do {
-                let service = SearchService(store: store, policy: policy)
-                let result = try service.searchDetailed(term, options: SearchOptions(limit: 1))
-                if result.totalPageMatches == 0 {
-                    errors.append("抽验不过：FTS 探针零命中（词「\(term)」）")
-                }
-            } catch {
-                errors.append("抽验不过：FTS 探针执行失败（词「\(term)」）：\(error)")
-            }
-        }
-
-        if errors.isEmpty {
-            try append(writer) {
-                RefreshJournalEvent(event: RefreshJournalEventName.auditPass,
-                                    batchID: currentBatchIDNonNil(),
-                                    checked: sampleIDs.count)
-            }
-        } else {
-            // 单条合并残留（bookID 恒 "audit-probe"——错误清单行的稳定 id，
-            // 消息内逐条列出；多条分裂会造成清单重复 id）。
-            lock.lock()
-            failures.append(BookFailure(bookID: "audit-probe",
-                                        fileName: "批间抽验",
-                                        message: errors.joined(separator: "；")))
-            progress.failed = failures
-            pauseRequested = true
-            lock.unlock()
-            publishLocked()
-            try append(writer) {
-                RefreshJournalEvent(event: RefreshJournalEventName.auditFail,
-                                    batchID: currentBatchIDNonNil(),
-                                    error: errors.joined(separator: "；"),
-                                    checked: sampleIDs.count)
-            }
-        }
-    }
-
-    /// 从首页规范文本取一个可检索词（CJK 双字优先，退而拉丁词）。
-    static func firstSearchTerm(in normalized: String) -> String? {
-        let chars = Array(normalized)
-        var i = 0
-        while i < chars.count {
-            let c = chars[i]
-            if c.unicodeScalars.count == 1,
-               let sc = c.unicodeScalars.first,
-               (0x4E00...0x9FFF).contains(sc.value), i + 1 < chars.count,
-               let next = chars[i + 1].unicodeScalars.first,
-               (0x4E00...0x9FFF).contains(next.value) {
-                return String(chars[i...i + 1])
-            }
-            if c.isLetter, c.isASCII {
-                var j = i
-                while j < chars.count, chars[j].isLetter || chars[j].isNumber, chars[j].isASCII { j += 1 }
-                if j - i >= 2 { return String(chars[i..<j]).lowercased() }
-                i = j
-                continue
-            }
-            i += 1
-        }
-        return nil
-    }
-
-    /// 收尾三向对账：逐书核 清单 sha_after ＝ 库 fingerprint ＝
-    /// 盘上 sha256；页数 清单声明 ＝ 库 page_count ＝ 盘上 PDF 页数；
-    /// 失败书（verdict missing/error）一律 ok=false。差异如实列不静默。
-    private func finalThreeWayCheck(plan: BatchPlan, store: IndexStore) -> FinalCheckResult {
-        var rows: [FinalCheckRow] = []
-        let failureByID = Dictionary(failures.map { ($0.bookID, $0.message) },
-                                     uniquingKeysWith: { first, _ in first })
-        lock.lock()
-        let probeFailures = failures.filter { $0.bookID == "audit-probe" }.map(\.message)
-        lock.unlock()
-        for book in plan.books {
-            var reasons: [String] = []
-            let dbRow = try? store.book(byID: book.bookID)
-            let dbFP = (dbRow?.fingerprint).map { String($0.prefix(8)) }
-            let dbPages = dbRow?.pageCount
-            var diskFP: String?
-            var diskPages: Int?
-            let url = URL(fileURLWithPath: book.src)
-            if FileManager.default.fileExists(atPath: url.path) {
-                diskFP = (try? Fingerprint.sha256Hex(ofFileAt: url)).map { String($0.prefix(8)) }
-                diskPages = PDFDocument(url: url)?.pageCount
-            }
-            if let message = failureByID[book.bookID] {
-                reasons.append("批次内失败：\(message)")
-            }
-            if dbRow == nil { reasons.append("库内无书行") }
-            if diskFP == nil { reasons.append("盘上文件缺失或不可读") }
-            if let diskFP, let dbFP, diskFP != dbFP {
-                reasons.append("库指纹 \(dbFP) ≠ 盘上 \(diskFP)")
-            }
-            if let expect = book.shaExpect.map({ String($0.prefix(8)) }) {
-                let ledgerSha = expect
-                if let diskFP, ledgerSha != diskFP { reasons.append("清单 \(ledgerSha) ≠ 盘上 \(diskFP)") }
-                if let dbFP, ledgerSha != dbFP { reasons.append("清单 \(ledgerSha) ≠ 库 \(dbFP)") }
-            }
-            if let declared = book.declaredPages, let dbPages, declared != dbPages {
-                reasons.append("页数：清单 \(declared) ≠ 库 \(dbPages)")
-            }
-            if let diskPages, let dbPages, diskPages != dbPages {
-                reasons.append("页数：盘上 \(diskPages) ≠ 库 \(dbPages)")
-            }
-            if let declared = book.declaredPages, let diskPages, declared != diskPages {
-                reasons.append("页数：清单 \(declared) ≠ 盘上 \(diskPages)")
-            }
-            rows.append(FinalCheckRow(bookID: book.bookID,
-                                      fileName: book.fileName,
-                                      ledgerSha8: book.shaExpect.map { String($0.prefix(8)) },
-                                      dbSha8: dbFP,
-                                      diskSha8: diskFP,
-                                      pagesLedger: book.declaredPages,
-                                      pagesDB: dbPages,
-                                      pagesDisk: diskPages,
-                                      ok: reasons.isEmpty,
-                                      reasons: reasons))
-        }
-        return FinalCheckResult(rows: rows, probeFailures: probeFailures)
-    }
-
     private func finishPaused(_ writer: RefreshJournal.Writer) {
         // 生命周期事件写失败＝恢复依据丢失——与书级事件同样
         // fail-closed（不清请求旗标、不切相位，内存态绝不假装已暂停）。
@@ -1139,7 +747,7 @@ public final class RefreshEngine: @unchecked Sendable {
         return completedBookIDs
     }
 
-    private func currentBatchIDNonNil() -> String {
+    func currentBatchIDNonNil() -> String {
         lock.lock(); defer { lock.unlock() }
         return currentBatchID ?? ""
     }
@@ -1175,8 +783,8 @@ public final class RefreshEngine: @unchecked Sendable {
         publishLocked()
     }
 
-    private func append(_ writer: RefreshJournal.Writer,
-                        _ make: () -> RefreshJournalEvent) throws {
+    func append(_ writer: RefreshJournal.Writer,
+                _ make: () -> RefreshJournalEvent) throws {
         let event = make()
         // 测试注入点：名单内事件模拟 journal 写失败（生产 appendFailureEventNames 恒空）。
         if appendFailureEventNames.contains(event.event) {
@@ -1190,7 +798,7 @@ public final class RefreshEngine: @unchecked Sendable {
         lock.unlock()
     }
 
-    private func publishLocked() {
+    func publishLocked() {
         lock.lock()
         var snapshot = progress
         if snapshot.phase == .running, let since = activeSince {

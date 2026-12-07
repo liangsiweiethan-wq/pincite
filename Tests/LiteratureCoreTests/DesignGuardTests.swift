@@ -183,7 +183,7 @@ enum DesignGuardSuite {
             // （App 模块测试不可达——synthetic runner 不 import Literature
             // SearchApp，AppState 无法实例化；照 amberWhitelist 文本守卫先例）。
             TestDesc(suite: "DesignGuard", name: "searchApplyGuardedByGeneration") {
-                let state = try appSources().first { $0.name == "AppState.swift" }
+                let state = try appSources().first { $0.name == "AppState+Search.swift" }
                 let text = try expectNotNil(state?.text)
                 try expectTrue(text.contains("searchGeneration += 1"),
                                "search() must advance the search generation")
@@ -254,7 +254,7 @@ enum DesignGuardSuite {
 
             TestDesc(suite: "DesignGuard", name: "keyDownOverrideOnlyInQuotePDFView") {
                 let sources = try allSources()
-                let home = "LiteratureSearchApp/PDFDetailView.swift"
+                let home = "LiteratureSearchApp/QuotePDFView.swift"
                 var offenders: [String] = []
                 for (name, text) in sources where name != home {
                     for raw in text.components(separatedBy: "\n") {
@@ -399,14 +399,18 @@ enum DesignGuardSuite {
                                 "烧录导出调用点必须唯一（显式按钮），实得：\(callSites)")
             },
 
-            /// CLI 不手拼深链：LiteratureSearchCLI.swift 源不含
+            /// CLI 不手拼深链：CLI 源不含
             /// "literaturesearch://" 字面且必经 DeepLink（防双实现漂移）。
             TestDesc(suite: "DesignGuard", name: "cliNeverHandcraftsDeepLink") {
+                let cliSources = try allSources().filter { $0.name.hasPrefix("literaturesearch-cli/") }
+                try expectFalse(cliSources.isEmpty, "CLI 源码文件不应为空")
+                for src in cliSources {
+                    try expectFalse(src.text.contains("literaturesearch://"),
+                                    "CLI 禁手拼深链 URL（必经 DeepLink.build）: \(src.name)")
+                }
                 let url = repoRoot.appendingPathComponent(
-                    "Sources/literaturesearch-cli/LiteratureSearchCLI.swift")
+                    "Sources/literaturesearch-cli/CLI+SearchAndOpen.swift")
                 let text = try expectNotNil(try? String(contentsOf: url, encoding: .utf8))
-                try expectFalse(text.contains("literaturesearch://"),
-                                "CLI 禁手拼深链 URL（必经 DeepLink.build）")
                 try expectTrue(text.contains("DeepLink.open(doc: doc, page: page, highlight: highlight).build()"),
                                "CLI 深链构造必须走 DeepLink.build 通道")
             },
@@ -550,12 +554,16 @@ enum DesignGuardSuite {
             /// 同规——readFootprints 禁 `try? store.footprints` 静默。
             TestDesc(suite: "DesignGuard", name: "readingStatsReadFailuresAreLogged") {
                 let sources = try appSources()
-                let appState = sources.first { $0.name == "AppState.swift" }
-                let text = try expectNotNil(appState?.text, "AppState.swift 应在册")
-                try expectFalse(text.contains("try? store.dailyTotals"),
-                                "每日统计读失败禁止 try? 静默（读失败须留痕不假称无数据）")
-                try expectFalse(text.contains("try? store.footprints"),
-                                "足迹读失败禁止 try? 静默（徽标面降级须可观测）")
+                let appStateFiles = sources.filter { $0.name == "AppState.swift" || $0.name.hasPrefix("AppState+") }
+                try expectFalse(appStateFiles.isEmpty, "AppState*.swift 应在册")
+                for src in appStateFiles {
+                    try expectFalse(src.text.contains("try? store.dailyTotals"),
+                                    "每日统计读失败禁止 try? 静默（读失败须留痕不假称无数据）: \(src.name)")
+                    try expectFalse(src.text.contains("try? store.footprints"),
+                                    "足迹读失败禁止 try? 静默（徽标面降级须可观测）: \(src.name)")
+                }
+                let syncAPI = sources.first { $0.name == "AppState+SyncAndAPI.swift" }
+                let text = try expectNotNil(syncAPI?.text, "AppState+SyncAndAPI.swift 应在册")
                 try expectTrue(text.contains("logReadingStatsFailure"),
                                "统计读写失败同通道留痕（logReadingStatsFailure 应在册）")
             },

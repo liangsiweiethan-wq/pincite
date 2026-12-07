@@ -139,7 +139,7 @@ enum IndexingRegressionSuite {
 
             TestDesc(suite: "IndexingRegression", name: "detectBodyStartZeroPageBookAndFortyPageCap") {
                 let url = DesignGuardSuite.repoRoot
-                    .appendingPathComponent("Sources/literaturesearch-cli/LiteratureSearchCLI.swift")
+                    .appendingPathComponent("Sources/literaturesearch-cli/CLI+Indexing.swift")
                 let text = try expectNotNil(try? String(contentsOf: url, encoding: .utf8))
                 guard let start = text.range(of: "static func detectBodyStartCommand"),
                       let end = text.range(of: "\n    static func ",
@@ -306,7 +306,7 @@ enum IndexingRegressionSuite {
 
             TestDesc(suite: "IndexingRegression", name: "reindexBookJSONEscapesControlChars") {
                 let url = DesignGuardSuite.repoRoot
-                    .appendingPathComponent("Sources/literaturesearch-cli/LiteratureSearchCLI.swift")
+                    .appendingPathComponent("Sources/literaturesearch-cli/CLI+Indexing.swift")
                 let text = try expectNotNil(try? String(contentsOf: url, encoding: .utf8))
                 guard let start = text.range(of: "static func reindexBookCommand"),
                       let end = text.range(of: "\n    static func ",

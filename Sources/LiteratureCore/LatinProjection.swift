@@ -68,7 +68,7 @@ extension IndexStore {
     }
 
     /// Caller must hold the lock（ensureWftsReady / migrate 链尾续跑钩子复用；
-    /// 跨文件 extension 调用故为模内可见——搬移先例见 IndexStore+migrations.swift 头注）。
+    /// 跨文件 extension 调用故为模内可见——搬移先例见 IndexStore+Migrations.swift 头注）。
     /// Locked helper 只用连接不加锁，与 updateMetadata/upsertBook 既有注同基准。
     func backfillLatinProjectionLocked(progress: ((_ done: Int, _ total: Int) -> Void)?) throws -> Int {
         guard !isReadOnlyReplica else { return 0 }
