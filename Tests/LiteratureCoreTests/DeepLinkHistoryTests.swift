@@ -5,6 +5,27 @@ import LiteratureSearchUI
 enum DeepLinkHistorySuite {
     static var tests: [TestDesc] {
         [
+            TestDesc(suite: "DeepLink", name: "verifiedPassageIsDistinctAndStrict") {
+                let proof = String(repeating: "a", count: 64)
+                let base = "literaturesearch://passage?doc=b1234567890abcdef1234&page=7&start=10&end=21&proof=" + proof
+                let url = try expectNotNil(URL(string: base))
+                let link = try expectNotNil(DeepLink.parse(url))
+                try expectEqual(link.build(), url)
+                for invalid in [
+                    base + "&page=8", base + "&hl=42", base + "#other",
+                    base.replacingOccurrences(of: "page=7", with: "page=0"),
+                    base.replacingOccurrences(of: "end=21", with: "end=10"),
+                    base.replacingOccurrences(of: "start=10", with: "start=-1"),
+                    base.replacingOccurrences(of: "start=10", with: "start=9999999999999999999999999"),
+                    base.replacingOccurrences(of: "doc=b1234567890abcdef1234", with: "doc=path%2Fname.pdf"),
+                    base.replacingOccurrences(of: "passage?", with: "passage/extra?"),
+                    base.replacingOccurrences(of: "passage?", with: "user@passage?"),
+                    base.replacingOccurrences(of: proof, with: "bad"),
+                    base.replacingOccurrences(of: "&proof=" + proof, with: "")
+                ] {
+                    try expectNil(DeepLink.parse(try expectNotNil(URL(string: invalid))))
+                }
+            },
             TestDesc(suite: "DeepLink", name: "roundTripWithChineseAndSpaces") {
                 let link = DeepLink.search(query: "计算理论 graph 检索")
                 let url = try expectNotNil(link.build())

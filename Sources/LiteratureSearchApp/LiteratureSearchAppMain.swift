@@ -93,6 +93,12 @@ struct LiteratureSearchAppMain: App {
             // 定位书/页（书缺显式 toast；page=nil 书级打开不开页）。
             // hl 定位批注行（行缺显式 toast；以行 pageNumber 打开）。
             Task { await state.deepLinkOpen(doc: doc, page: page, highlight: highlight) }
+        case .passage(let target):
+            guard let hit = state.synthesizedHit(bookID: target.doc, pageNumber: target.page) else {
+                state.postFavoriteNotice(L10n.passageUnavailable)
+                return
+            }
+            Task { await state.select(hit: hit, passage: target) }
         case .collection(let id):
             // 定位收藏行（缺行显式 toast；命中切收藏页置选中）。
             state.deepLinkCollection(id: id)

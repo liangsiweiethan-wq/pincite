@@ -11,7 +11,7 @@
 [![Platform](https://img.shields.io/badge/macOS-13%2B-1E1B16?style=flat-square)](https://github.com/liangsiweiethan-wq/pincite)
 [![Swift](https://img.shields.io/badge/Swift-6-F05138?style=flat-square)](https://swift.org)
 [![Dependencies](https://img.shields.io/badge/依赖数-0-2E7D32?style=flat-square)](#软件架构)
-[![Tests](https://img.shields.io/badge/合成测试-1%2C130_全过-2E7D32?style=flat-square)](#构建与测试)
+[![Tests](https://img.shields.io/badge/合成测试-1%2C150_全过-2E7D32?style=flat-square)](#构建与测试)
 [![License: MIT](https://img.shields.io/badge/license-MIT-6F675A?style=flat-square)](LICENSE)
 
 [English](README.md) · [下载 macOS 安装包](https://github.com/liangsiweiethan-wq/pincite/releases) · [架构设计](docs/ARCHITECTURE.md) · [多社群宣发素材](docs/LAUNCH-KIT.md)
@@ -43,6 +43,14 @@
 - **笔记主权 + 21 种标准引注** — 高亮、下划线、页面笔记、笔迹、智能合集与每日一句全部存放在软件自有 SQLite 库中，永远不篡改原版 PDF；支持中文法学期刊、GB/T 7714-2015、Bluebook、OSCOLA、Chicago 18、APA 7、MLA 9 等 21 种引注格式、BibTeX 与“写入新副本”的批注 PDF 导出。
 - **把“靠谱页码”接进本机 AI 工作流（默认关闭）** — 内置 **stdio MCP 服务**（`literaturesearch-cli mcp-serve`）与可选本机环回 `127.0.0.1` 只读 HTTP API，让本地智能体在查文献时直接引用经过核对的物理页段落，而不是胡编页码。
 - **极端克制的隐私边界** — 零第三方 SwiftPM 依赖，零遥测；联网补全题录（Crossref / arXiv / DBLP / Semantic Scholar / Open Library）、WebDAV 同步、AI 辅助全部默认关闭，仅在用户主动触发时放行。
+
+**核验边界：** 检索可放宽匹配，引文核验不能仅凭相同的数字判定为原句。核心库的 `QuoteGround` 保留中文、数学符号和实质限定；拼回断行只算近似证据。`QuoteLocate` 无法从原页回读匹配时仅返回页级位置。搜索摘要按完整字符截取，不会为了显示而扩大高亮范围。
+
+### 复制核验引文（macOS 源码版）
+
+在**原件 PDF 同一页**连续选中文字，右键 → **复制核验引文**，粘贴到笔记。原文不补词、不折叠换行；另列前后文（各至多 32 个字符）、书名或文件名、物理页、声明的 PDF 页标签、已登记的印刷页和[原文回链](docs/URI-SCHEME.md)。缺失页码标注未知。核验期间复制了其他内容，不会覆盖后一次复制。
+
+回链需本机安装新版应用且同一文献仍在索引中；打开时复核文件、页内文字及选区，定位到原页相同位置。核验针对 PDFKit 文字层，不证明扫描识别或书目、印刷页登记正确。不会写入 PDF、批注或 Zotero。剪贴板含前后文，分享前请检查。现有 v0.3.0 安装包不含此功能。
 
 ## 快速上手
 
@@ -104,7 +112,7 @@ flowchart TD
 | `LiteratureSearchUI` | `Sources/LiteratureSearchUI` | 跨平台展示层逻辑：21 种引注格式化、命中路由、引文清洗、`L10n`、刷新台与视图状态库 |
 | `LiteratureSearchApp` | `Sources/LiteratureSearchApp` | macOS 原生 SwiftUI + AppKit 书房界面、PDFKit 精准选区阅读器、本机环回 HTTP 宿主 |
 | `literaturesearch-cli` | `Sources/literaturesearch-cli` | 显式运维命令行：`probe`、`index`、`search`、`pdf-info`、`genpdf`、`mcp-serve`、`rebind-renames`、`backfill-latin` |
-| `LiteratureTestKit` | `Tests/` | 128 个合成测试套件 / 1,130 项全量用例（含 33 项架构与安全红线 `DesignGuard` 守卫断言） |
+| `LiteratureTestKit` | `Tests/` | 129 个合成测试套件 / 1,150 项全量用例（含 33 项架构与安全红线 `DesignGuard` 守卫断言） |
 | 伴生工程 | `app/` | 由 [Scripts/generate-project.swift](Scripts/generate-project.swift) 确定性生成的 Xcode 工程（macOS、Widget、iOS、watchOS、分享扩展） |
 
 > **内部命名说明：** 为保持与既有索引数据库、`literaturesearch://` 深链及测试守卫 100% 向后兼容，Swift 源码 target 与 Bundle ID 沿用 `Literature*` 命名空间，应用展示与项目品牌统一为 **PinCite（页锚）**。
@@ -118,12 +126,12 @@ flowchart TD
 | **原件只读，笔记主权** | 绝不修改用户原 PDF；导出带批注 PDF 恒写入新副本；WebDAV 下载遇同名冲突只报错跳过、绝不覆盖原文件。 |
 | **物理页作为唯一存储锚点** | 搜索命中、高亮选区、引句与阅读足迹一律绑定 1 起物理页；印刷页与 `/PageLabels` 仅为展示投影。 |
 | **失败显式暴露（Fail-Closed）** | 排除规则语法有误立即拒绝启动索引；SHA-256 指纹不匹配直接阻断陈旧回跳；未知页码如实呈报未知；零命中明确给出诊断依据。 |
-| **零告警编译纪律** | 全部生产模块与 1,130 项合成测试用例均在 `-Xswiftc -warnings-as-errors` 下以 0 告警通过编译并验证。 |
+| **零告警编译纪律** | 全部生产模块与 1,150 项合成测试用例均在 `-Xswiftc -warnings-as-errors` 下以 0 告警通过编译并验证。 |
 
 ## 构建与测试
 
 ```bash
-# 运行完整本地预检门禁（隐私扫描、工程生成确定性、L10n 检查、零告警编译、1,130 项全量测试）
+# 运行完整本地预检门禁（隐私扫描、工程生成确定性、L10n 检查、零告警编译、1,150 项全量测试）
 Scripts/preflight.sh
 
 # 或按需分步运行：
@@ -137,7 +145,7 @@ Scripts/package-release.sh 0.3.0
 
 ## 当前状态与已知限制
 
-- **macOS 桌面端、CLI 与核心库**：功能完备，1,130 项合成测试在本地及 GitHub `macos-15` CI 全绿通过。
+- **macOS 桌面端、CLI 与核心库**：功能完备，本地合成测试覆盖核心功能。GitHub Actions 的实际状态以对应提交为准。
 - **桌面端界面语言**：当前桌面 UI 以简体中文为主，计划在 `v0.4.0` 推出应用内英/中双语实时切换；README、技术文档与发布脚本已支持双语。
 - **伴生端（iOS / watchOS / Widget / 分享扩展）**：在 CI 中已覆盖全端模拟器编译通过；真机签名安装与 App Group 跨进程容器需在 [Scripts/generate-project.swift](Scripts/generate-project.swift) 与对应 entitlements 中填写你自己的 Apple `DEVELOPMENT_TEAM`。
 - **无公证预览签名**：Release DMG 采用 ad-hoc 临时签名，首次打开前请执行一次 `xattr -cr /Applications/LiteratureSearch.app`。

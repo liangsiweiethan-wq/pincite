@@ -62,6 +62,23 @@ public enum HitRouter {
                         showsOCRText: false)
     }
 
+    /// A verified passage belongs to the original file, not to the OCR
+    /// substitute that an ordinary search result for that page may use.
+    public static func passageHit(for hit: SearchHit, quote: VerifiedQuote) -> SearchHit? {
+        guard hit.bookID == quote.target.doc, hit.physicalPage == quote.target.page,
+              hit.fingerprint == quote.fingerprint else { return nil }
+        var original = hit
+        original.source = "native"
+        original.ocrFilePath = nil
+        original.ocrPage = nil
+        original.ocrFingerprint = nil
+        original.matches = [.init(term: quote.exact, displayTerm: quote.exact,
+                                  originalUTF16Range: quote.target.range)]
+        original.snippet = quote.exact
+        original.pageLabel = quote.pageLabel
+        return original
+    }
+
     /// Full provenance for the send preview: source + ocrPage actually passed.
     public static func previewSelection(for hit: SearchHit) -> AIPreview.Selection {
         AIPreview.Selection(bookID: hit.bookID, fingerprint: hit.fingerprint,

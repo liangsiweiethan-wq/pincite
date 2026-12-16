@@ -344,18 +344,36 @@ extension AppState {
         return HitRouter.fingerprintGuard(isOCR: isOCR, originalMatches: origMatches, ocrMatches: ocrMatches)
     }
 
-    func select(hit: SearchHit) async {
-        // 是否为「同一命中重选」（关闭后再点同一命中、或重复点同
-        // 一条结果）——原文栏据此恢复上次阅读页码；选中不同命中仍为命中页
-        // 跳转（检索语义零改动）。
-        reselectedSameHit = (Self.key(for: hit) == lastSelectedHitKey)
-        lastSelectedHitKey = Self.key(for: hit)
-        if let reason = await openGuard(for: hit) {
+    func select(hit: SearchHit, passage: DeepLink.Passage? = nil) async {
+        selectionRequest &+= 1
+        let request = selectionRequest
+        let reason = await openGuard(for: hit)
+        guard request == selectionRequest else { return }
+        if let reason {
             openBlockedReason = reason
             access.stopAllAccess()
             selectedHit = nil
             return
         }
+        var hit = hit
+        if let passage {
+            let original = URL(fileURLWithPath: hit.filePath)
+            let fingerprint = hit.fingerprint
+            let quote = await Task.detached(priority: .userInitiated) {
+                try? VerifiedQuote.read(passage, original: original, fingerprint: fingerprint)
+            }.value
+            guard request == selectionRequest else { return }
+            guard let quote, let anchored = HitRouter.passageHit(for: hit, quote: quote) else {
+                postFavoriteNotice(L10n.passageUnavailable)
+                return
+            }
+            hit = anchored
+            sidebarSection = .search
+            detailColumnVisible = true
+            passageJump &+= 1
+        }
+        reselectedSameHit = passage == nil && Self.key(for: hit) == lastSelectedHitKey
+        lastSelectedHitKey = Self.key(for: hit)
         // Hold security-scoped access while the selection is displayed
         // (covers reading the ORIGINAL and, for OCR hits, the OCR file).
         var roles: [LibraryAccess.Role] = [.library]
@@ -365,7 +383,9 @@ extension AppState {
         selectedHit = hit
         // 一次性学习——记录本查询的选中（同查询下次检索置顶显示
         // 锚点行；store 内部按开关门与空查询门自守，检索排序零参与）。
-        searchMemory.recordSelection(query: query, bookID: hit.bookID, page: hit.physicalPage)
+        if passage == nil {
+            searchMemory.recordSelection(query: query, bookID: hit.bookID, page: hit.physicalPage)
+        }
         sessionLedger.opened(hit.bookID, tabType: "pdf")
         sessionLedger.activated(hit.bookID, tabType: "pdf")
         // Load current metadata into the edit sheet (unknown stays empty).
@@ -389,6 +409,7 @@ extension AppState {
     }
 
     func closePDF() {
+        selectionRequest &+= 1
         if let closing = selectedHit {
             sessionLedger.closed(closing.bookID, tabType: "pdf")
         }

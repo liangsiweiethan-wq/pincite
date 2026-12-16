@@ -26,6 +26,11 @@ final class QuotePDFView: PDFView {
     var printedPageProvider: ((Int) -> Int?)? = nil
     /// 当前文档磁盘路径（页标签声明查询用；nil = 不采信页标签）。
     var documentURLProvider: () -> URL? = { nil }
+    /// Set only once the document passed its open guard. nil while a book loads.
+    var verifiedSource: HitRouter.OpenSpec?
+    private var copyGeneration = 0
+    /// Only read the change counter after an explicit copy action.
+    var verifiedPasteboard: NSPasteboard = .general
     private var documentURL: URL? { documentURLProvider() }
     /// 当前是否原件视图（representable 经 Coordinator 注入）——
     /// 右键菜单「添加高亮」据此写 viewSource（'original'/'ocr'）。
@@ -518,7 +523,7 @@ final class QuotePDFView: PDFView {
     /// Final guard lives at the call site: 0 <= start < end <= page utf16 count.
     static func selectionUTF16Range(_ selection: PDFSelection, page: PDFPage) -> Range<Int>? {
         let ns = selection.range(at: 0, on: page)
-        if ns.location != NSNotFound, ns.length > 0 {
+        if ns.location != NSNotFound, ns.location >= 0, ns.length > 0, ns.length <= Int.max - ns.location {
             return ns.location..<(ns.location + ns.length)
         }
         guard let selected = selection.string, let pageText = page.string else { return nil }
@@ -529,15 +534,76 @@ final class QuotePDFView: PDFView {
         return found.location..<(found.location + found.length)
     }
 
+    @objc func copyVerifiedQuote() {
+        Task { [weak self] in
+            guard let self else { return }
+            await self.writeVerifiedQuote(to: self.verifiedPasteboard)
+        }
+    }
+
+    /// The explicit pasteboard argument lets the acceptance check use a
+    /// private, named pasteboard instead of touching the user's clipboard.
+    func writeVerifiedQuote(to board: NSPasteboard) async {
+        copyGeneration &+= 1
+        let generation = copyGeneration
+        guard let source = verifiedSource, let document, let bookID = bookIDProvider(),
+              document.documentURL?.standardizedFileURL == source.fileURL.standardizedFileURL
+        else { onReaderHint?(L10n.quoteSourceChanged); return }
+        guard !source.showsOCRText else { onReaderHint?(L10n.quoteOriginalOnly); return }
+        guard let selection = currentSelection,
+              let target = try? VerifiedQuote.capture(selection, in: document, bookID: bookID,
+                                                       fingerprint: source.expectedFingerprint)
+        else { onReaderHint?(L10n.quoteSingleSelection); return }
+        let changeCount = board.changeCount
+        onReaderHint?(L10n.verifyingQuote)
+        let result = await Task.detached(priority: .userInitiated) {
+            Result {
+                guard source.companionMatches() else { throw VerifiedQuote.Failure.changedSource }
+                return try VerifiedQuote.read(target, original: source.fileURL,
+                                              fingerprint: source.expectedFingerprint)
+            }
+        }.value
+        guard generation == copyGeneration, self.document === document,
+              verifiedSource == source, bookIDProvider() == bookID else { return }
+        switch result {
+        case .failure(VerifiedQuote.Failure.changedSource):
+            onReaderHint?(L10n.quoteSourceChanged)
+        case .failure:
+            onReaderHint?(L10n.quoteTextChanged)
+        case .success(let quote):
+            guard let current = currentSelection,
+                  (try? VerifiedQuote.capture(current, in: document, bookID: bookID,
+                                              fingerprint: source.expectedFingerprint)) == target
+            else { onReaderHint?(L10n.quoteTextChanged); return }
+            let context = citationContext()
+            let text = L10n.verifiedQuote(exact: quote.exact, prefix: quote.prefix, suffix: quote.suffix,
+                                          title: context.title, fileName: context.fileName, physical: target.page,
+                                          label: quote.pageLabel, printed: printedPageProvider?(target.page),
+                                          link: quote.url)
+            guard board.changeCount == changeCount else { onReaderHint?(L10n.quoteClipboardChanged); return }
+            board.clearContents()
+            let written = board.setString(text, forType: .string)
+            onReaderHint?(written ? L10n.quoteCopied : L10n.quotePasteFailed)
+        }
+    }
+
+    static func physicalPage(of page: PDFPage, in document: PDFDocument?) -> Int? {
+        guard let document, page.document === document else { return nil }
+        let index = document.index(for: page)
+        guard index >= 0, index < document.pageCount else { return nil }
+        return index + 1
+    }
+
     private func quoteMenuIfSelected() -> NSMenu? {
         guard let selection = currentSelection,
-              let raw = selection.string?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !raw.isEmpty else { return nil }
+              let selectedText = selection.string else { return nil }
+        let raw = selectedText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !raw.isEmpty else { return nil }
         let ctx = citationContext()
         guard !ctx.fileName.isEmpty else { return nil }
         // Physical page of the FIRST page carrying the selection.
         let firstPage = selection.pages.first
-        let page = firstPage.flatMap { document?.index(for: $0) }.map { $0 + 1 }
+        let page = firstPage.flatMap { Self.physicalPage(of: $0, in: document) }
         let utf16Range = firstPage.flatMap { Self.selectionUTF16Range(selection, page: $0) }
             .flatMap { range -> Range<Int>? in
                 guard let count = firstPage?.string?.utf16.count,
@@ -566,7 +632,8 @@ final class QuotePDFView: PDFView {
                     fileURL: docURL) else { return nil }
             return pageObject.label
         }()
-        let target = QuoteMenuTarget(quote: quote, fileName: ctx.fileName, title: ctx.title, page: page,
+        let target = QuoteMenuTarget(quote: quote, selectedText: selectedText, fileName: ctx.fileName,
+                                     title: ctx.title, page: page,
                                      pageObject: firstPage, utf16Range: utf16Range,
                                      highlightStore: highlightStore, favoritesStore: favoritesStore,
                                      bookID: bookID, isOriginalView: isOriginalViewProvider(),
@@ -574,6 +641,11 @@ final class QuotePDFView: PDFView {
                                      onTranslate: onTranslateRequest,
                                      printedPage: printed, pageLabel: label)
         let menu = NSMenu()
+        let verify = NSMenuItem(title: L10n.copyVerifiedQuote,
+                                action: #selector(QuotePDFView.copyVerifiedQuote), keyEquivalent: "")
+        verify.target = self
+        menu.addItem(verify)
+        menu.addItem(.separator())
         let items = [
             NSMenuItem(title: L10n.menuQuotationFaxue,
                        action: #selector(QuoteMenuTarget.copyQuotationFaxue), keyEquivalent: ""),
@@ -649,12 +721,13 @@ final class QuotePDFView: PDFView {
 extension QuotePDFView {
     /// Physical page (1-based) of the current selection's first page.
     var currentSelectionPageNumber: Int {
-        currentSelection?.pages.first.flatMap { document?.index(for: $0) }.map { $0 + 1 } ?? 0
+        currentSelection?.pages.first.flatMap { Self.physicalPage(of: $0, in: document) } ?? 0
     }
 }
 
 final class QuoteMenuTarget: NSObject {
     let quote: String
+    let selectedText: String
     let fileName: String
     let title: String?
     let page: Int?
@@ -678,7 +751,7 @@ final class QuoteMenuTarget: NSObject {
     /// 划词翻译请求（文本, 是否译成英文）；nil = 菜单项禁用。
     let onTranslate: ((String, Bool) -> Void)?
 
-    init(quote: String, fileName: String, title: String?, page: Int?,
+    init(quote: String, selectedText: String, fileName: String, title: String?, page: Int?,
          pageObject: PDFPage? = nil, utf16Range: Range<Int>? = nil,
          highlightStore: HighlightStore? = nil, favoritesStore: FavoritesStore? = nil,
          bookID: String? = nil, isOriginalView: Bool = false,
@@ -686,6 +759,7 @@ final class QuoteMenuTarget: NSObject {
          onTranslate: ((String, Bool) -> Void)? = nil,
          printedPage: Int? = nil, pageLabel: String? = nil) {
         self.quote = quote
+        self.selectedText = selectedText
         self.fileName = fileName
         self.title = title
         self.page = page
@@ -746,7 +820,7 @@ final class QuoteMenuTarget: NSObject {
     }
 
     @objc func copySelectedText() {
-        paste(quote)
+        paste(selectedText)
     }
 
     // MARK: 高亮 / 收藏（内存标注 + 索引库写入；原件永远只读）

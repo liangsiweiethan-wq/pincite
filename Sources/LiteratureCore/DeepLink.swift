@@ -7,10 +7,11 @@ import Foundation
 // literaturesearch://open?doc=<bookID>&page=<N>
 // literaturesearch://open?doc=<bookID>&hl=<id>（高亮定位）
 // literaturesearch://collection?id=<rowID>
+// literaturesearch://passage?doc=<bookID>&page=<N>&start=<utf16>&end=<utf16>&proof=<sha256>
 // The widget uses these to open the app with a search field prefilled, or to
 // jump to the daily-quote section. The widget itself never runs searches and
 // never displays original text.
-// 规格原书：docs/URI-SCHEME.md（四动词一一对应本文件，逐条对照）。
+// 规格原书：docs/URI-SCHEME.md（五动词一一对应本文件，逐条对照）。
 
 public enum DeepLink: Equatable {
     case search(query: String)
@@ -21,6 +22,30 @@ public enum DeepLink: Equatable {
     case open(doc: String, page: Int?, highlight: Int64?)
     /// 定位收藏夹一行（id = favorites.id，正整数）。
     case collection(id: Int64)
+
+    /// A passage is not a permissive .open: dropping a bad proof or range
+    /// must never turn a citation into a different (unverified) destination.
+    case passage(Passage)
+
+    public struct Passage: Equatable, Sendable {
+        public let doc: String
+        public let page: Int
+        public let range: Range<Int>
+        public let proof: String
+
+        init?(doc: String, page: Int, start: Int, end: Int, proof: String) {
+            // Only index-generated opaque IDs, never file paths or user text.
+            func hex(_ s: String, _ count: Int) -> Bool {
+                s.utf8.count == count && s.utf8.allSatisfy { (48...57).contains($0) || (97...102).contains($0) }
+            }
+            guard doc.hasPrefix("b"), hex(String(doc.dropFirst()), 20), page > 0,
+                  start >= 0, end > start, hex(proof, 64) else { return nil }
+            self.doc = doc
+            self.page = page
+            self.range = start..<end
+            self.proof = proof
+        }
+    }
 
     public static let scheme = "literaturesearch"
 
@@ -49,6 +74,19 @@ public enum DeepLink: Equatable {
                 highlight = Int64(raw)
             }
             return .open(doc: doc, page: page, highlight: highlight)
+        case "passage":
+            guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+                  components.user == nil, components.password == nil, components.port == nil,
+                  components.path.isEmpty, components.fragment == nil,
+                  let items = components.queryItems, items.count == 5 else { return nil }
+            func value(_ name: String) -> String? { items.first { $0.name == name }?.value }
+            guard let doc = value("doc"), let proof = value("proof"),
+                  let page = value("page").flatMap(Int.init),
+                  let start = value("start").flatMap(Int.init),
+                  let end = value("end").flatMap(Int.init),
+                  let target = Passage(doc: doc, page: page, start: start, end: end, proof: proof)
+            else { return nil }
+            return .passage(target)
         case "collection":
             let comps = URLComponents(url: url, resolvingAgainstBaseURL: false)
             guard let raw = comps?.queryItems?.first(where: { $0.name == "id" })?.value,
@@ -87,6 +125,18 @@ public enum DeepLink: Equatable {
             if let page { items.append(URLQueryItem(name: "page", value: String(page))) }
             if let highlight { items.append(URLQueryItem(name: "hl", value: String(highlight))) }
             comps.queryItems = items
+            return comps.url
+        case .passage(let target):
+            var comps = URLComponents()
+            comps.scheme = Self.scheme
+            comps.host = "passage"
+            comps.queryItems = [
+                URLQueryItem(name: "doc", value: target.doc),
+                URLQueryItem(name: "page", value: String(target.page)),
+                URLQueryItem(name: "start", value: String(target.range.lowerBound)),
+                URLQueryItem(name: "end", value: String(target.range.upperBound)),
+                URLQueryItem(name: "proof", value: target.proof)
+            ]
             return comps.url
         case .collection(let id):
             guard id > 0 else { return nil }

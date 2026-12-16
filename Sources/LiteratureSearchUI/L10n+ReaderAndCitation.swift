@@ -39,6 +39,39 @@ extension L10n {
     public static let menuQuotationFaxue = "复制直接引文（中文引注手册体例）"
     public static let menuQuotationZGF = "复制直接引文（中文期刊体例 A）"
     public static let menuSourceCitation = "复制出处（书名，第N页）"
+    public static let copyVerifiedQuote = "复制核验引文"
+    public static let verifyingQuote = "正在核对 PDF 原件和选区…"
+    public static let quoteCopied = "已复制原文、上下文、页码依据和回链"
+    public static let quoteOriginalOnly = "请先打开原件原页，再选取文字。不能用 OCR 副本核验原文。"
+    public static let quoteSingleSelection = "请在原件同一页连续选择一段文字。"
+    public static let quoteSourceChanged = "无法核对原件或配对文件，请重新打开文献。"
+    public static let quoteTextChanged = "原页文字或位置与选区不一致，未复制。请重新选取。"
+    public static let quoteClipboardChanged = "核验期间剪贴板已有新内容，未覆盖。"
+    public static let quotePasteFailed = "剪贴板写入失败，请重试。"
+    public static let passageUnavailable = "这条引文与当前原件或文字位置不符，已停止跳转。"
+
+    public static func verifiedQuote(exact: String, prefix: String, suffix: String,
+                                     title: String?, fileName: String, physical: Int,
+                                     label: String?, printed: Int?, link: URL) -> String {
+        func line(_ text: String) -> String {
+            text.split(whereSeparator: { $0.isNewline }).joined(separator: " ")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        let heading = line(title ?? "")
+        let name = heading.isEmpty || heading.hasPrefix("/") || heading.hasPrefix("file:")
+            ? line((fileName as NSString).lastPathComponent) : heading
+        let pdfLabel = line(label ?? "")
+        let printTrack = printed.flatMap { $0 > 0 ? "印刷页（已登记）\($0)" : nil }
+        var lines = ["原文：\(exact)"]
+        if !prefix.isEmpty { lines.append("前文：\(prefix)") }
+        if !suffix.isEmpty { lines.append("后文：\(suffix)") }
+        lines.append("出处：\(name)")
+        lines.append(["PDF 物理页 \(physical)", pdfLabel.isEmpty ? labelUnknown : "PDF 页标签 \(pdfLabel)",
+                      printTrack ?? printedPageUnknown].joined(separator: " · "))
+        lines.append(link.absoluteString)
+        return lines.joined(separator: "\n")
+    }
+
     public static let menuCopySelectedText = "复制选中文本"
     public static func hitsBadgeLoaded(actual: Int, candidate: Int, total: Int) -> String {
         actual == candidate

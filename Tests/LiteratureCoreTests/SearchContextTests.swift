@@ -87,6 +87,38 @@ enum SearchContextSuite {
 
             // ── 高亮组装纯函数 ──
 
+            TestDesc(suite: "SearchContext", name: "snippetWindowRespectsGraphemesAtBothEdges") {
+                for edge in ["😀", "e\u{301}", "👩🏽‍💻", "🇨🇳", "𠀀", "\r\n"] {
+                    let full = "x" + edge + "法" + edge + "y"
+                    let start = 1 + edge.utf16.count
+                    let ranges = [start..<(start + 1)]
+                    let w = try expectNotNil(SearchService.snippetWindow(in: full, around: ranges, context: 1))
+                    try expectEqual(w.window, 1..<(full.utf16.count - 1))
+                    let result = SnippetHighlighter.assemble(fullText: full, ranges: ranges, context: 1)
+                    let expected = "…" + edge + "法" + edge + "…"
+                    try expectEqual(Array(result.text.utf8), Array(expected.utf8))
+                    try expectEqual(result.segments.filter(\.isHighlighted).map(\.text), ["法"])
+                    try expectEqual(result.text, SearchService.snippet(in: full, around: ranges, context: 1))
+                }
+            },
+
+            TestDesc(suite: "SearchContext", name: "partialGraphemeIsNotInventedAsAHighlight") {
+                let full = "甲😀乙e\u{301}丙"
+                let result = SnippetHighlighter.assemble(fullText: full, ranges: [1..<2, 4..<5])
+                try expectEqual(result.text, full)
+                try expectFalse(result.highlighted)
+                try expectFalse(result.segments.contains { $0.isHighlighted })
+                let mixed = SnippetHighlighter.assemble(fullText: full, ranges: [1..<2, 3..<4])
+                try expectEqual(mixed.segments.filter(\.isHighlighted).map(\.text), ["乙"])
+            },
+
+            TestDesc(suite: "SearchContext", name: "snippetContextIsBoundedBeforeArithmetic") {
+                let full = "甲乙丙"
+                try expectEqual(SearchService.snippet(in: full, around: [1..<2], context: .max), full)
+                try expectEqual(SearchService.snippet(in: full, around: [1..<2], context: -1), "…乙…")
+                try expectNil(SearchService.snippetWindow(in: full, around: [1..<1]))
+            },
+
             TestDesc(suite: "SearchContext", name: "highlightAssemblyMergesAndOffsetsRanges") {
                 let full = "甲乙丙丁戊己庚辛壬癸"
                 // 两个 range（0..<2 与 4..<6），间隔段如实切分。

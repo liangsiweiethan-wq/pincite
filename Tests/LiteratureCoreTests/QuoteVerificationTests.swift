@@ -87,6 +87,87 @@ enum QuoteVerificationTests {
             },
 
 
+            TestDesc(suite: "QuoteLocate", name: "stalePageOffsetsDegradeInsteadOfHighlightingWrongText") {
+                let stale = normalizeForSearch("甲乙丙丁")
+                for page in ["丁丙乙甲", "甲", "😀丙丁"] {
+                    let loc = QuoteLocate.locate(quote: "乙丙", pageOriginal: page, norm: stale)
+                    try expectEqual(loc.level, QuoteLocate.Level.pageOnly)
+                    try expectNil(loc.originalUTF16Range)
+                }
+                // NFKC 一字展开为两字；命中其一也须返回整个原字形。
+                let ligature = "甲ﬁ乙"
+                let ok = QuoteLocate.locate(quote: "f", pageOriginal: ligature, norm: normalizeForSearch(ligature))
+                try expectEqual(ok.level, QuoteLocate.Level.exact)
+                try expectEqual(ok.originalUTF16Range, 1..<2)
+            },
+
+            TestDesc(suite: "QuoteLocate", name: "invalidMapOrEmptyRangeReturnsNoAnchor") {
+                let text = "abc"
+                let damaged = NormalizedText(text: text, starts: [0, 1, 2], ends: [1])
+                let loc = QuoteLocate.locate(quote: "abc", pageOriginal: text, norm: damaged)
+                try expectEqual(loc.level, QuoteLocate.Level.pageOnly)
+                try expectNil(loc.originalUTF16Range)
+                let normal = normalizeForSearch(text)
+                try expectNil(normal.originalUTF16Range(text.startIndex..<text.startIndex))
+            },
+
+            TestDesc(suite: "QuoteGround", name: "preservesChineseAndMixedScriptEvidence") {
+                let original = "示例：法律解释应当受文本约束。第１２３条讨论规范与 Rule A。"
+                for quote in ["法律解释应当受文本约束", "第123条讨论规范与 rule a", "规范与 Rule A"] {
+                    try expectEqual(QuoteGround.verify(quote: quote, original: original).verdict, .exact)
+                }
+                try expectEqual(QuoteGround.verify(quote: "适用示例第123条",
+                                                 original: "禁止通行第123条").verdict, .none)
+                try expectFalse(QuoteGround.verify(quote: "不可采用 Rule A", original: "应当采用 Rule A").verdict == .exact)
+                try expectFalse(QuoteGround.verify(quote: "x ≥ 18", original: "x ≤ 18").verdict == .exact)
+                try expectFalse(QuoteGround.verify(quote: "x ≠ 18", original: "x = 18").verdict == .exact)
+                try expectFalse(QuoteGround.verify(quote: "résumé", original: "resume").verdict == .exact)
+                try expectEqual(QuoteGround.verify(quote: "résumé", original: "re\u{301}sume\u{301}").verdict, .exact)
+                try expectEqual(QuoteGround.verify(quote: "… 。", original: "… 。").verdict, .none)
+            },
+
+            TestDesc(suite: "QuoteGround", name: "cjkLineBreakOnlyMatchesAsFuzzyAndNeverJoinsWords") {
+                let joined = QuoteGround.verify(quote: "所持主张", original: "本段所持\r\n  主张另有说明")
+                try expectEqual(joined.verdict, .fuzzy)
+                try expectEqual(joined.note, "wrapped-cjk")
+                try expectEqual(QuoteGround.verify(quote: "所持主张", original: "本段所持 主张另有说明").verdict, .none)
+                try expectEqual(QuoteGround.verify(quote: "notable", original: "case: not\nable to proceed").verdict, .none)
+            },
+
+            TestDesc(suite: "QuoteLocate", name: "searchFoldingCannotPromoteAnAlteredSymbolToExact") {
+                let page = "x ≠ 18"
+                let norm = normalizeForSearch(page)
+                try expectEqual(QuoteLocate.locate(quote: page, pageOriginal: page, norm: norm).level, .exact)
+                let changed = QuoteLocate.locate(quote: "x = 18", pageOriginal: page, norm: norm)
+                try expectEqual(changed.level, .pageOnly)
+                try expectNil(changed.originalUTF16Range)
+                // 同页第一个宽松候选不符时，后面的真命中不能被遮挡。
+                let both = page + "；x = 18"
+                let next = QuoteLocate.locate(quote: "x = 18", pageOriginal: both, norm: normalizeForSearch(both))
+                try expectEqual(next.level, .exact)
+                try expectEqual(next.originalUTF16Range, 7..<13)
+            },
+
+            TestDesc(suite: "QuoteGround", name: "qualifiersAreNotPageOrFigureReferences") {
+                for tail in ["(except under 18)", "(2028)", "(2)", "(Article 3)", "（第3款除外）", "(stable)", "(see exceptions)"] {
+                    let quote = "The rule applies " + tail
+                    try expectEqual(QuoteGround.stripTrailingReference(quote), quote)
+                    try expectFalse(QuoteGround.verify(quote: quote, original: "The rule applies").verdict == .exact)
+                }
+                for tail in ["(Fig. 2a)", "(see Table 1)", "(pp. 12–15)", "（图 2）", "（见表３）", "（第 12 页）", "(p. 3) (Table 4)"] {
+                    try expectEqual(QuoteGround.stripTrailingReference("Example " + tail), "Example")
+                }
+            },
+
+            TestDesc(suite: "QuoteGround", name: "multilingualEllipsesRequireEverySegmentInOrder") {
+                let quote = "法律解释…文本约束"
+                let match = QuoteGround.verify(quote: quote, original: "法律解释应当受文本约束。")
+                try expectEqual(match.verdict, .fuzzy)
+                try expectEqual(match.note, "elision-in-order")
+                try expectEqual(match.matchedSegments, 2)
+                try expectEqual(QuoteGround.verify(quote: quote, original: "文本约束与法律解释").verdict, .none)
+            },
+
             TestDesc(suite: "QuoteGround", name: "variantFoldingRecognizesTrueQuoteAsExact") {
                 // 引句用弯引号/NBSP/em-dash 变体；原文用直引号/普通空格/普通连字符。
                 let original = "A sample archive stores 'fictional' records-in a clearly ordered collection."
