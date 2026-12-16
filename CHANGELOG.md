@@ -2,6 +2,20 @@
 
 All notable changes to **PinCite** (formerly *LiteratureSearch*) will be documented in this file.
 
+## [Unreleased]
+
+### Added
+
+- macOS reader: right-click a continuous selection in the original PDF to copy a verified quotation, bounded context, page provenance and a local passage link. Reopening checks the file and extraction before highlighting the exact occurrence. No marks or external writes are required.
+
+### Fixed
+
+- Keep “复制选中文本” literal even when the citation formatter expands a partial word or folds newlines. Move paired-file hashing off the reader's main thread.
+- Refresh citation metadata, document identity and the printed-page resolver when changing books. Ignore late results from a superseded PDF load or verified-copy request; do not overwrite a newer clipboard item.
+
+- The independent `QuoteGround` verifier now keeps CJK text, mathematical distinctions and substantive parentheticals. Explicit page, figure and table suffixes remain supported. Rejoined line wraps count only as approximate evidence.
+- `QuoteLocate` falls back to the page when the mapped text cannot be verified against the original. Search snippets keep whole Unicode characters at both edges and skip malformed highlight ranges. Index and page-number formats are unchanged.
+
 ## [0.3.0] - 2026-11-19
 
 ### Added

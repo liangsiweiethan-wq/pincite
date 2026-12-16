@@ -22,14 +22,25 @@ extension SearchService {
     /// （调用方降级为无高亮纯文本）。
     public static func snippetWindow(in original: String, around ranges: [Range<Int>],
                                      context: Int = 40) -> (window: Range<Int>, ellipsisPrefix: Bool, ellipsisSuffix: Bool)? {
-        guard let first = ranges.min(by: { $0.lowerBound < $1.lowerBound }),
+        guard ranges.allSatisfy({ !$0.isEmpty }),
+              let first = ranges.min(by: { $0.lowerBound < $1.lowerBound }),
               let last = ranges.max(by: { $0.upperBound < $1.upperBound }) else { return nil }
         let total = original.utf16.count
         guard total > 0,
               first.lowerBound >= 0, last.upperBound <= total, first.lowerBound <= last.upperBound else { return nil }
-        let start = max(0, first.lowerBound - context)
-        let end = min(total, last.upperBound + context)
-        return (start..<end, start > 0, end < total)
+        let padding = max(0, context)
+        let start = first.lowerBound - min(first.lowerBound, padding)
+        let end = last.upperBound + min(total - last.upperBound, padding)
+        // Arithmetic is in UTF-16 units, but cutting a grapheme can truncate a
+        // combining mark, a surrogate pair or a joined emoji. Expand only the
+        // display window, never the stored match coordinates.
+        let units = original.utf16
+        var left = units.index(units.startIndex, offsetBy: start)
+        var right = units.index(units.startIndex, offsetBy: end)
+        while left.samePosition(in: original) == nil { units.formIndex(before: &left) }
+        while right.samePosition(in: original) == nil { units.formIndex(after: &right) }
+        let window = left.utf16Offset(in: original)..<right.utf16Offset(in: original)
+        return (window, window.lowerBound > 0, window.upperBound < total)
     }
 
     /// 词路分支：候选+计数一体（FTS5 MATCH doclist 单趟）→ policy/filter/

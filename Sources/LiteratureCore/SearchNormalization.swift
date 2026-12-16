@@ -24,9 +24,11 @@ public struct NormalizedText {
         guard range.lowerBound >= chars.startIndex, range.upperBound <= chars.endIndex else { return nil }
         let lower = chars.distance(from: chars.startIndex, to: range.lowerBound)
         let upper = chars.distance(from: chars.startIndex, to: range.upperBound)
-        guard lower < starts.count else { return nil }
-        let upperIndex = min(max(upper - 1, 0), ends.count - 1)
-        return Int(starts[lower])..<Int(ends[upperIndex])
+        // A truncated map cannot justify stretching a hit to its last known end.
+        guard lower < upper, upper <= starts.count, upper <= ends.count else { return nil }
+        let start = Int(starts[lower]), end = Int(ends[upper - 1])
+        guard start >= 0, start < end else { return nil }
+        return start..<end
     }
 }
 

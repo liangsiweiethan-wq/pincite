@@ -7,7 +7,7 @@
 ## 总则
 
 - **scheme**：`literaturesearch`（小写不敏感，解析时统一小写比较）。
-- **动词**（URL host 段）：`search` / `quote` / `open` / `collection` 四个。
+- **动词**（URL host 段）：`search` / `quote` / `open` / `collection` / `passage` 五个。
   未知 host 一律返回 nil（fail-closed，不猜测不回退）。
 - **编码**：参数值经 URL 查询串 percent-encoding（`URLComponents` 天然处理；
   `+`、`/`、`=`、中文等特殊字符往返不丢，测试断言定）。
@@ -87,6 +87,15 @@ App 入口 `onOpenURL` 先烧 `skipSessionRestore()` 还原守卫再处理深链
 
 ---
 
+## 动词五：passage（核验引文回跳，仅 macOS）
+
+`literaturesearch://passage?doc=<bookID>&page=<N>&start=<start>&end=<end>&proof=<checksum>`
+
+- 五项各出现一次；不接受额外参数、路径、用户名、端口或片段。书 ID 限索引生成的 `b` 加 20 位小写十六进制；物理页 1 起；页内区间以原件文字层 UTF-16 为单位，起点包含、终点不包含。
+- `proof` 是版本化的 SHA-256 校验值，绑定书 ID、原文件指纹、物理页、选区和整页文字，只用来发现漂移，**不是**数字签名。URL 本身不含路径、书名或正文。剪贴板明文另含原句及上下文。
+- 从原件同页连续选区复制。拒绝 OCR 副本、跨页和不连续选区。文字层回读不一致、缺书、文件被替换或校验失败时，不改用相似片段，也不猜页。回跳以原件为准，不把 OCR 页坐标套在原件上。已有 `open`、`quote` 等链接行为不变。
+- 片段及其前后文的分列参考 [W3C Text Quote Selector](https://www.w3.org/TR/annotation-model/#text-quote-selector)。这是本地应用链接，不是 W3C 序列化格式，不在外部服务注册。
+
 ## 与 CLI 的同构关系
 
 CLI 子命令 `open` 与 App 深链共用同一动词层：
@@ -109,5 +118,6 @@ literaturesearch-cli open --doc <bookID> [--page N] [--hl <id>] [--print]
 | quote | `.quote` | `quote` | 无 | 动词二 |
 | open | `.open(doc:page:highlight:)` | `open` | `doc`、`page`、`hl` | 动词三 |
 | collection | `.collection(id:)` | `collection` | `id` | 动词四 |
+| passage | `.passage(_:)` | `passage` | `doc`、`page`、`start`、`end`、`proof` | 动词五 |
 
 未知 host（含 `literaturesearch://` 空主机）→ parse 返回 nil。

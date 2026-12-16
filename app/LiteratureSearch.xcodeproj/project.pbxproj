@@ -110,6 +110,7 @@
     136FB3DBEB8516DFCEE64419 /* SyncModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B3C403FC2877499B805BCD9 /* SyncModels.swift */; };
     E1E08A806B1A6613A3B6A5E1 /* SyntheticPDFMaker.swift in Sources */ = {isa = PBXBuildFile; fileRef = DE666570523685989008E614 /* SyntheticPDFMaker.swift */; };
     1695A35679583B5F5E836A27 /* TextSourceMeta.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5C2EFD515EB66E78DA81E55 /* TextSourceMeta.swift */; };
+    6A17668E57C7CCD4887FE7BA /* VerifiedQuote.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF434B8353AC8383387E6AAD /* VerifiedQuote.swift */; };
     F05EC6B31046A7912FB9EED3 /* VersionGroup.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD048936C55E7A0B9C1DB862 /* VersionGroup.swift */; };
     29AEE5F8A14608B3DFA14398 /* WatchCompanion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 41A028B8032B9ECCA283A399 /* WatchCompanion.swift */; };
     F7D75EFDCC457CEC4CB5B0FA /* WatchSummary.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33326AA08E06AEFFED28E7AB /* WatchSummary.swift */; };
@@ -296,6 +297,7 @@
     0B3EE19335A18B630E4EF97F /* SyncModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B3C403FC2877499B805BCD9 /* SyncModels.swift */; };
     279E6769A067A5E6FB3C8081 /* SyntheticPDFMaker.swift in Sources */ = {isa = PBXBuildFile; fileRef = DE666570523685989008E614 /* SyntheticPDFMaker.swift */; };
     3EE2F417866956C8E628CFF1 /* TextSourceMeta.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5C2EFD515EB66E78DA81E55 /* TextSourceMeta.swift */; };
+    47E0ABCB290F04473A4CB6A8 /* VerifiedQuote.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF434B8353AC8383387E6AAD /* VerifiedQuote.swift */; };
     40154D86C71C7A0BE0948501 /* VersionGroup.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD048936C55E7A0B9C1DB862 /* VersionGroup.swift */; };
     0310C140DCA56F8986A3A751 /* WatchCompanion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 41A028B8032B9ECCA283A399 /* WatchCompanion.swift */; };
     7CD2648A4337F292DB3A15DE /* WatchSummary.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33326AA08E06AEFFED28E7AB /* WatchSummary.swift */; };
@@ -588,6 +590,7 @@
     1B3C403FC2877499B805BCD9 /* SyncModels.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = "../Sources/LiteratureCore/SyncModels.swift"; sourceTree = SOURCE_ROOT; };
     DE666570523685989008E614 /* SyntheticPDFMaker.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = "../Sources/LiteratureCore/SyntheticPDFMaker.swift"; sourceTree = SOURCE_ROOT; };
     F5C2EFD515EB66E78DA81E55 /* TextSourceMeta.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = "../Sources/LiteratureCore/TextSourceMeta.swift"; sourceTree = SOURCE_ROOT; };
+    BF434B8353AC8383387E6AAD /* VerifiedQuote.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = "../Sources/LiteratureCore/VerifiedQuote.swift"; sourceTree = SOURCE_ROOT; };
     FD048936C55E7A0B9C1DB862 /* VersionGroup.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = "../Sources/LiteratureCore/VersionGroup.swift"; sourceTree = SOURCE_ROOT; };
     41A028B8032B9ECCA283A399 /* WatchCompanion.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = "../Sources/LiteratureCore/WatchCompanion.swift"; sourceTree = SOURCE_ROOT; };
     33326AA08E06AEFFED28E7AB /* WatchSummary.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = "../Sources/LiteratureCore/WatchSummary.swift"; sourceTree = SOURCE_ROOT; };
@@ -884,6 +887,7 @@
             1B3C403FC2877499B805BCD9 /* SyncModels.swift */,
             DE666570523685989008E614 /* SyntheticPDFMaker.swift */,
             F5C2EFD515EB66E78DA81E55 /* TextSourceMeta.swift */,
+            BF434B8353AC8383387E6AAD /* VerifiedQuote.swift */,
             FD048936C55E7A0B9C1DB862 /* VersionGroup.swift */,
             41A028B8032B9ECCA283A399 /* WatchCompanion.swift */,
             33326AA08E06AEFFED28E7AB /* WatchSummary.swift */,
@@ -1323,6 +1327,7 @@
         136FB3DBEB8516DFCEE64419 /* SyncModels.swift in Sources */,
         E1E08A806B1A6613A3B6A5E1 /* SyntheticPDFMaker.swift in Sources */,
         1695A35679583B5F5E836A27 /* TextSourceMeta.swift in Sources */,
+        6A17668E57C7CCD4887FE7BA /* VerifiedQuote.swift in Sources */,
         F05EC6B31046A7912FB9EED3 /* VersionGroup.swift in Sources */,
         29AEE5F8A14608B3DFA14398 /* WatchCompanion.swift in Sources */,
         F7D75EFDCC457CEC4CB5B0FA /* WatchSummary.swift in Sources */,
@@ -1537,6 +1542,7 @@
         0B3EE19335A18B630E4EF97F /* SyncModels.swift in Sources */,
         279E6769A067A5E6FB3C8081 /* SyntheticPDFMaker.swift in Sources */,
         3EE2F417866956C8E628CFF1 /* TextSourceMeta.swift in Sources */,
+        47E0ABCB290F04473A4CB6A8 /* VerifiedQuote.swift in Sources */,
         40154D86C71C7A0BE0948501 /* VersionGroup.swift in Sources */,
         0310C140DCA56F8986A3A751 /* WatchCompanion.swift in Sources */,
         7CD2648A4337F292DB3A15DE /* WatchSummary.swift in Sources */,

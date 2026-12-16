@@ -160,6 +160,10 @@ final class AppState: ObservableObject {
 
     // Selection / PDF view
     @Published var selectedHit: SearchHit?
+    /// Explicit passage links must re-jump even if the user scrolled away
+    /// from the very same hit. Ordinary searches still restore saved pages.
+    @Published var passageJump: UInt64 = 0
+    var selectionRequest: UInt64 = 0
     /// 最近选中命中的 key（跨 closePDF 保留）与「同一命中重选」
     /// 标记——PDF 原文栏据此区分「重开恢复页码」与「新命中跳转」。
     var lastSelectedHitKey: String?

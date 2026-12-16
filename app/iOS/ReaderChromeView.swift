@@ -151,13 +151,13 @@ struct ReaderChromeView: View {
 
     /// 撤销：方向感知回退——draw 补墓碑、erase 解墓碑。
     private func undoInk() {
-        guard let store = model.strokes, let op = session.undoOp() else { return }
+        guard model.strokes != nil, let op = session.undoOp() else { return }
         inkStoreOp(kind: op.kind, strokeUUID: op.strokeUUID, reverse: false)
     }
 
     /// 重做：与撤销反向——draw 解墓碑恢复、erase 补墓碑再删。
     private func redoInk() {
-        guard let store = model.strokes, let op = session.redoOp() else { return }
+        guard model.strokes != nil, let op = session.redoOp() else { return }
         inkStoreOp(kind: op.kind, strokeUUID: op.strokeUUID, reverse: true)
     }
 

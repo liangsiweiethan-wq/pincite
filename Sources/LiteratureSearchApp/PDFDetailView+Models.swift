@@ -128,6 +128,16 @@ struct PDFOutlineNode: Identifiable {
 }
 
 extension HitRouter.OpenSpec {
+    /// Verify paired files off the main thread for both reading and copying.
+    /// A partial pair is not a native PDF and must fail closed.
+    func companionMatches() -> Bool {
+        switch (companionFileURL, companionFingerprint) {
+        case (nil, nil): return !showsOCRText
+        case let (.some(file), .some(hash)): return (try? Fingerprint.sha256Hex(ofFileAt: file)) == hash
+        default: return false
+        }
+    }
+
     /// Identity of what is loaded — changing any part reloads + re-verifies.
     var key: String {
         "\(fileURL.path)#\(physicalPage)#\(expectedFingerprint)#\(companionFingerprint ?? "-")#" +

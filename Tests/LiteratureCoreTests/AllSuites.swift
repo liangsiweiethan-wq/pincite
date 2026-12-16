@@ -107,6 +107,7 @@ public enum TestRegistry {
         AnnotationEncryptionSuite.tests,
         ShareReceiveTests.tests,
         QuoteVerificationTests.tests,
+        VerifiedQuoteSuite.tests,
         RestoreFailClosedSuite.tests,
         MCPBridgeSuite.tests,
         MCPServeShellSuite.tests,

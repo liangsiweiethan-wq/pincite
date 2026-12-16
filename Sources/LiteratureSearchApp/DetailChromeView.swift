@@ -358,6 +358,7 @@ struct DetailChromeView: View {
                                   // openBookPage 管线，openGuard/双指纹守卫生效）。
                                   marksStore: state.marksStore,
                                   onOpenBookPage: { bookID, page in Task { await state.openBookPage(bookID: bookID, pageNumber: page) } })
+                    .id(state.passageJump)
                     .padding(DS.Spacing.xxl)
                     .overlay(alignment: .bottomTrailing) {
                         Button {

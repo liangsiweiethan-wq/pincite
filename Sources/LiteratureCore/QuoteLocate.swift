@@ -74,13 +74,46 @@ public enum QuoteLocate {
             return Location(level: .notFound, reason: "引句归一化后为空（无可定位内容）")
         }
 
-        if let r = norm.text.range(of: needle) {
-            if let original = norm.originalUTF16Range(r) {
+        // 必须能从当前原页回读命中的归一化片段。过期或损坏的映射不能
+        // 充当精确坐标，也不能绕道近似匹配再使用一次。
+        func checkedRange(_ range: Range<String.Index>, exact: Bool) -> Range<Int>? {
+            guard let offsets = norm.originalUTF16Range(range),
+                  offsets.upperBound <= pageOriginal.utf16.count,
+                  let start = String.Index(utf16Offset: offsets.lowerBound, in: pageOriginal).samePosition(in: pageOriginal),
+                  let end = String.Index(utf16Offset: offsets.upperBound, in: pageOriginal).samePosition(in: pageOriginal)
+            else { return nil }
+            let original = String(pageOriginal[start..<end])
+            if exact {
+                let evidence = QuoteGround.canonicalFold(quote)
+                guard !evidence.isEmpty, QuoteGround.canonicalFold(original).contains(evidence) else { return nil }
+            }
+            let readback = normalizeForSearch(original).text
+            // 一个原字形可展开为多个字符（如 ﬁ → fi）。仅向两侧补齐共享
+            // 原字形的映射，不能因某个更长的错误切片也包含引句而接受它。
+            let bounds = charRange(of: range, in: norm.text)
+            var left = bounds.lowerBound, right = bounds.upperBound
+            while left > 0, norm.starts[left - 1] == norm.starts[left] { left -= 1 }
+            while right < norm.ends.count, norm.ends[right] == norm.ends[right - 1] { right += 1 }
+            guard right <= norm.text.count else { return nil }
+            let expected = norm.text.dropFirst(left).prefix(right - left)
+            guard readback == expected else { return nil }
+            return offsets
+        }
+        let stale = Location(level: .pageOnly, reason: "命中区间与原页文字不符，降级页级定位")
+        // 同一页可有多个宽松候选。首处附标不符时继续找真实原文；
+        // 全都对不上才降级，不能把不可靠的候选再送进近似层。
+        var cursor = norm.text.startIndex
+        while cursor < norm.text.endIndex,
+              let r = norm.text.range(of: needle, range: cursor..<norm.text.endIndex) {
+            if let original = checkedRange(r, exact: true) {
                 return Location(level: .exact, originalUTF16Range: original,
                                 normalizedRange: charRange(of: r, in: norm.text),
                                 similarity: 1.0)
             }
+            guard r.lowerBound < norm.text.endIndex else { return stale }
+            cursor = norm.text.index(after: r.lowerBound)
         }
+        if cursor != norm.text.startIndex { return stale }
 
         if needle.count > maxNeedleChars {
             return Location(level: .pageOnly,
@@ -93,10 +126,10 @@ public enum QuoteLocate {
         if let align = boundedAlign(needle: Array(needle), haystack: Array(norm.text)) {
             let (start, end, dist) = align
             let sim = 1.0 - Double(dist) / Double(needle.count)
-            if sim >= minSimilarity,
-               let original = norm.originalUTF16Range(
-                norm.text.index(norm.text.startIndex, offsetBy: start)..<norm.text.index(
-                    norm.text.startIndex, offsetBy: end)) {
+            if sim >= minSimilarity {
+                let left = norm.text.index(norm.text.startIndex, offsetBy: start)
+                let right = norm.text.index(norm.text.startIndex, offsetBy: end)
+                guard let original = checkedRange(left..<right, exact: false) else { return stale }
                 return Location(level: .approximate, originalUTF16Range: original,
                                 normalizedRange: start..<end, similarity: sim)
             }

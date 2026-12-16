@@ -57,7 +57,11 @@ public enum SnippetHighlighter {
         for r in ranges {
             let lo = max(r.lowerBound, window.window.lowerBound)
             let hi = min(r.upperBound, window.window.upperBound)
-            guard lo < hi, lo >= 0, hi <= total else { continue }
+            // 窗口可按字形向外取整，但命中证据不可扩大。半个字形只显示
+            // 原文，不能虚构一段空高亮或把相邻字形据为命中。
+            guard lo < hi, lo >= 0, hi <= total,
+                  String.Index(utf16Offset: lo, in: fullText).samePosition(in: fullText) != nil,
+                  String.Index(utf16Offset: hi, in: fullText).samePosition(in: fullText) != nil else { continue }
             clipped.append(lo..<hi)
         }
         guard !clipped.isEmpty else {
